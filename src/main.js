@@ -1,10 +1,10 @@
 // Business Dashboard Starter — entry point. The dashboard shows the viewer's own Excel
 // workbook (there is no built-in data); until one is opened, pages show how to open it.
-// No sign-in, no server. The only network access is "Analyse with Gemini"
-// (src/briefs/gemini.js), with the viewer's own key.
+// No sign-in, no server. The only network access is Gemini ("Analyse with Gemini" and
+// "Ask AI", through src/briefs/gemini.js), with the viewer's own key.
 
 import { setLocale, tr, tl } from './i18n/i18n.js';
-import { openStorage, createStateStore } from './storage/local-state.js';
+import { openStorage, createStateStore, adoptSharedSettings } from './storage/local-state.js';
 import { view, scenario, isExcel } from './ui/view-state.js';
 import { h, t } from './ui/dom.js';
 import { registerPage, navigate, onBeforeRender } from './ui/router.js';
@@ -17,6 +17,7 @@ import { renderStock } from './ui/pages/stock.js';
 import { renderTasks } from './ui/pages/tasks.js';
 import { renderCalendar } from './ui/pages/calendar.js';
 import { renderBrief } from './ui/pages/brief.js';
+import { renderChat } from './ui/pages/chat.js';
 import { renderAbout } from './ui/pages/about.js';
 import { renderExcelStart, restoreWorkbook, pickExcel, forgetExcel, pendingMatch, renderMatchPage } from './ui/pages/excel.js';
 
@@ -40,6 +41,8 @@ function guarded(render) {
 
 function boot() {
   const { storage, persistent, reason } = openStorage();
+  // Keys are per site now (local-state.js): keep the Gemini key and language an earlier version saved.
+  if (persistent) adoptSharedSettings(storage);
   view.store = createStateStore(storage);
   view.persistent = persistent;
   view.storageReason = reason;
@@ -57,6 +60,7 @@ function boot() {
   registerPage('tasks', guarded(renderTasks));
   registerPage('calendar', guarded(renderCalendar));
   registerPage('brief', guarded(renderBrief));
+  registerPage('chat', guarded(renderChat));
   registerPage('about', renderAbout);
 
   initShell();

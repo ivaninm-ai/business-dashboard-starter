@@ -14,7 +14,7 @@ Download `business-dashboard-demo.html` from the release Assets (or `dist/` afte
 
 ## 2. 打开练习 Excel · Open a practice workbook
 
-1. 在「打开你的 Excel」页面最下方按 **下载 BetterSpace_B2B.xlsx**（或 B2C）。也可以用你自己准备好发给学生的练习 Excel。
+1. 在「打开你的 Excel」页面最上方按 **下载 BetterSpace_B2B.xlsx**（或 B2C）。也可以用你自己准备好发给学生的练习 Excel。
 2. 按 **选择 Excel 文件**，选刚下载的文件。数字、待办和日历马上算出来；报告日期是文件里最新的日期（B2B 练习工作簿是 2026 年 8 月 30 日）。
 3. 上方的文件栏显示文件名，还有 **重新读取 Excel**、**忘记这个文件**、**清除待办决定和备注**。
 
@@ -78,9 +78,15 @@ The matching page pre-fills its guesses; the viewer checks them once, and the sa
 
 Open **AI analysis**, paste your own free Gemini key, press **Analyse with Gemini**. Its top three tasks appear at the top of **Tasks** ("AI pick") and dashed on the calendar until you accept them. Only this button goes online.
 
+## 8. 问 AI（可选）· Ask AI (optional)
+
+钥匙贴好以后，打开 **问 AI**，像聊天一样问：「这个月卖了多少？跟上个月比呢？」「哪些客户还欠我钱？」「帮我写一条提醒付款的 WhatsApp 讯息」。Gemini 要数字时会调用仪表盘的工具在这台电脑上算，每个回答下面都有 **怎么算出来的** 和数字核对。对话存在这个浏览器里，左边可以回到以前的对话。
+
+Once the key is pasted, open **Ask AI** and ask in your own words. Gemini calls the dashboard's tools to work out every figure on this computer; each answer shows how it was worked out and a number check. Conversations stay in this browser.
+
 ## 保存说明 · About saving
 
-- Excel、待办决定、备注、AI 分析、语言和 Gemini 钥匙只保存在**这台电脑的这个浏览器**里。这**不是备份**，不会同步，也不会给别人看到。
+- Excel、待办决定、备注、AI 分析、问 AI 的对话、语言和 Gemini 钥匙只保存在**这台电脑的这个浏览器**里，而且每个网站分开存（同一个 github.io 网址下的两个仪表盘不会共用 Excel）。这**不是备份**，不会同步，也不会给别人看到。
 - 换浏览器、换电脑、清除浏览器数据，都会从头开始。
 - 在 Chrome 和 Edge 中，同一台电脑上所有从磁盘打开的仪表盘文件**共用同一份保存状态**。两个学生共用一台电脑时，请先按「忘记这个文件」。
 - 想让别人看同样的数字：请他在自己的电脑上打开同一个 Excel。

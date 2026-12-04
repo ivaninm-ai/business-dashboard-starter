@@ -75,6 +75,12 @@ const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Customer names → their customer IDs; staff (owners, team) → "Owner 1", "Owner 2"…
 // Contact details are never in the facts. Notes the viewer typed are copied as written.
 export function hideNames(text, scenarios) {
+  return replaceWhole(text, nameCodes(scenarios));
+}
+
+// name → code, as hideNames() uses them. "Ask AI" (briefs/chat.js) also turns the codes back
+// into names on screen.
+export function nameCodes(scenarios) {
   const replacements = new Map();
   for (const sc of scenarios) {
     for (const c of sc.records.customers || []) if (c.name && c.name !== c.id) replacements.set(c.name, c.id);
@@ -85,8 +91,14 @@ export function hideNames(text, scenarios) {
     for (const list of Object.values(sc.records)) for (const r of list) if (typeof r.owner === 'string' && r.owner.trim()) staff.add(r.owner.trim());
   }
   [...staff].sort().forEach((person, i) => { if (!replacements.has(person)) replacements.set(person, `Owner ${i + 1}`); });
-  // Longest first, so "Mei Ling Trading" is replaced before "Mei"; Latin names only as whole words.
-  let out = text;
+  return replacements;
+}
+
+// Replaces each key of `map` with its value. Longest first, so "Mei Ling Trading" is
+// replaced before "Mei" (and "Owner 12" before "Owner 1"); Latin words only whole.
+export function replaceWhole(text, map) {
+  const replacements = map;
+  let out = String(text);
   for (const [name, code] of [...replacements].sort((a, b) => b[0].length - a[0].length)) {
     out = out.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(name)}(?![A-Za-z0-9])`, 'g'), code);
   }

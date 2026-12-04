@@ -139,6 +139,13 @@ export function renderExcelStart() {
     add(root, h('div', { class: 'banner critical' }, t('p', tr('{0} could not be used:', lastProblem.fileName)),
       h('ul', { class: 'small' }, ...lastProblem.messages.slice(0, 15).map(m => t('li', m)))));
   }
+  // The practice workbooks first: a new student downloads one before anything else.
+  add(root, h('div', { class: 'card' },
+    t('h2', tr('Start from a practice workbook')),
+    t('p', tr('No file yet? Download a practice workbook (invented BetterSpace data) and open it to try the dashboard.'), 'small ink2'),
+    h('div', { class: 'row' }, ...TEMPLATES.map(tpl => h('button', { class: 'btn', onclick: () => downloadTemplate(tpl) }, tr('Download {0}', tpl.file)))),
+    t('p', tr('The B2B workbook has account owners and follow-up dates; the B2C workbook does not. Either layout works.'), 'hint')));
+
   add(root, h('div', { class: 'card excel-open' },
     t('h2', tr('See your own business in this dashboard')),
     t('p', tr('Choose your Excel workbook (.xlsx). It is read here, on this computer, and the file is never uploaded. If it is laid out differently from the practice workbook, you match its columns once on the next screen.')),
@@ -161,11 +168,6 @@ export function renderExcelStart() {
       t('li', tr('Dates as Excel dates, or written 2026-08-30 or 30/08/2026. Amounts as numbers, or written like RM 12.50.')),
       t('li', tr('The reporting date is the latest date in the file (sales, receipts, completions and stock counts). Everything is calculated as of that day.')))));
 
-  add(root, h('div', { class: 'card' },
-    t('h2', tr('Start from a practice workbook')),
-    t('p', tr('No file yet? Download a practice workbook (invented BetterSpace data) and open it to try the dashboard.'), 'small ink2'),
-    h('div', { class: 'row' }, ...TEMPLATES.map(tpl => h('button', { class: 'btn', onclick: () => downloadTemplate(tpl) }, tr('Download {0}', tpl.file)))),
-    t('p', tr('The B2B workbook has account owners and follow-up dates; the B2C workbook does not. Either layout works.'), 'hint')));
   return root;
 }
 

@@ -21,6 +21,7 @@ const NAV = [
   ['tasks', () => tl('Tasks')],
   ['calendar', () => tl('Calendar')],
   ['brief', () => tl('AI analysis')],
+  ['chat', () => tl('Ask AI')],
   ['about', () => tl('About this dashboard')],
 ];
 

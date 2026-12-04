@@ -385,3 +385,29 @@ details summary { cursor: pointer; color: var(--brand); font-size: 14px; margin:
 :focus-visible { outline: 2px solid var(--series-3); outline-offset: 2px; }
 .ok { color: var(--good-text); } .bad { color: var(--critical); } .warn { color: var(--warning-text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Ask AI (ui/pages/chat.js): conversations on the left, the chat on the right; stacked on small screens. */
+.chat-layout { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.chat-side .chat-list { display: flex; flex-direction: column; gap: 6px; max-height: 70vh; overflow: auto; }
+.chat-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.chat-item:hover { background: var(--surface-2); }
+.chat-item.active { background: var(--brand-soft); border-color: transparent; color: var(--brand-ink); }
+.chat-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.chat-thread { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 14px; }
+.chat-q { align-self: flex-end; max-width: 85%; background: var(--brand-soft); color: var(--brand-ink); padding: 8px 12px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; word-break: break-word; margin-left: auto; width: fit-content; }
+.chat-a { border-left: 3px solid var(--border); padding: 2px 0 2px 12px; margin-top: 8px; }
+.chat-a .answer-text { white-space: pre-wrap; word-break: break-word; line-height: 1.65; margin: 0 0 6px; }
+.chat-a.pending { border-left-style: dashed; }
+.chat-steps summary { cursor: pointer; color: var(--ink-2); }
+.chat-steps pre.facts { max-height: 200px; margin: 4px 0 8px; }
+.chat-steps code { font-size: 12px; color: var(--ink-2); word-break: break-word; }
+.chat-empty .chat-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-empty .chat-examples .btn { white-space: normal; text-align: left; }
+.chat-composer { border-top: 1px solid var(--border); padding-top: 12px; }
+.chat-input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--ink); resize: vertical; margin-bottom: 8px; }
+.ok-line { color: var(--ink-2); }
+@media (max-width: 860px) {
+  .chat-layout { grid-template-columns: 1fr; }
+  .chat-side .chat-list { max-height: 30vh; }
+  .chat-q { max-width: 100%; }
+}

@@ -24,8 +24,46 @@
 //     — the latest Gemini analysis in its fixed shape (briefs/ai-prompt.js readAiPlan), so its
 //       picks show in Tasks and the Calendar after a reload. `basis` is the fingerprint of the
 //       records it was made from. Reset, "Forget this file" and "Remove AI suggestions" remove it.
+//   bd-starter.v1.chat.<businessId>     { version, list: [{ id, title, at, turns: [{ question, at, text, sent, error, model, requests, ms, problems, steps }] }] }
+//     — "Ask AI" conversations (briefs/chat.js), newest first, the last 30. Deleted one by one on
+//       the Ask AI page, or all with "Forget this file". Reset keeps them.
+//
+// One prefix per site. GitHub Pages serves every repository of an account from one address
+// (name.github.io/shop-a/, name.github.io/shop-b/) and a browser keeps one storage per address,
+// so without the site's folder in the keys two copies of this dashboard would share one Excel.
+// The keys above are therefore bd-starter.v1@/shop-a/.workbook and so on; a site at the root of
+// its address (npm run dev, a custom domain) keeps the plain bd-starter.v1 prefix.
 
-export const PREFIX = 'bd-starter.v1';
+export const BASE_PREFIX = 'bd-starter.v1';
+
+// The site's folder: the page's path without its file name ('' at the root).
+export function siteScope(loc = globalThis.location) {
+  const path = typeof loc?.pathname === 'string' ? loc.pathname : '';
+  const dir = path.replace(/[^/]*$/, '');
+  return dir && dir !== '/' ? dir.slice(0, 200) : '';
+}
+export const prefixFor = scope => (scope ? `${BASE_PREFIX}@${scope}` : BASE_PREFIX);
+export const PREFIX = prefixFor(siteScope());
+
+// Settings that are the viewer's own rather than one site's (their Gemini key, their language)
+// are carried over once from the shared keys an earlier version wrote, so updating does not
+// lose them. Records (the workbook, decisions, notes, analyses, conversations) are not: they
+// belong to one site, and copying them is what made two sites show the same Excel.
+const SHARED_SETTINGS = ['gemini', 'prefs'];
+export function adoptSharedSettings(storage, prefix = PREFIX) {
+  if (prefix === BASE_PREFIX) return 0;
+  let n = 0;
+  try {
+    for (const k of SHARED_SETTINGS) {
+      const old = storage.getItem(`${BASE_PREFIX}.${k}`);
+      if (old !== null && storage.getItem(`${prefix}.${k}`) === null) { storage.setItem(`${prefix}.${k}`, old); n++; }
+    }
+  } catch { /* storage blocked: nothing to carry over */ }
+  return n;
+}
+// Records an earlier version kept under the shared keys (any site's). "Forget this file" removes
+// them too, so a forgotten Excel does not stay behind in this browser.
+const LEGACY_RECORDS = k => k === `${BASE_PREFIX}.workbook` || k === `${BASE_PREFIX}.matching` || /^bd-starter\.v1\.(business|ai|chat)\./.test(k);
 export const STATE_VERSION = 1;
 // Browsers allow about 5 MB per site; leave room for the rest of the state.
 export const WORKBOOK_STORE_LIMIT = 3_500_000;
@@ -134,10 +172,42 @@ function cleanAiPlan(p) {
   return { version: 1, at: text(p.at, 40), model: text(p.model, 80), where: text(p.where, 200), basis: p.basis.slice(0, 40), situation: text(p.situation, 2000), top, watch, unanswered: strings(p.unanswered, 500, 10), problems: strings(p.problems, 200, 20), dropped };
 }
 
-export function createStateStore(storage) {
-  const businessKey = id => `${PREFIX}.business.${id}`;
-  const aiKey = id => `${PREFIX}.ai.${id}`;
-  const prefsKey = `${PREFIX}.prefs`;
+// "Ask AI" conversations, field by field. A turn keeps the question, the answer as shown and
+// as Gemini wrote it (sent with later questions), and how it was worked out (tool calls).
+export const CHATS_KEPT = 30;
+export const TURNS_KEPT = 60;
+const num = (v, max) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : 0);
+function cleanStep(s) {
+  if (!s || typeof s !== 'object' || typeof s.name !== 'string') return null;
+  const json = v => { try { return JSON.stringify(v ?? {}).slice(0, 4000); } catch { return '{}'; } };
+  return { name: s.name.slice(0, 40), args: typeof s.args === 'string' ? s.args.slice(0, 1000) : json(s.args).slice(0, 1000), result: typeof s.result === 'string' ? s.result.slice(0, 4000) : json(s.result) };
+}
+function cleanTurn(t) {
+  if (!t || typeof t !== 'object' || typeof t.question !== 'string' || !t.question.trim()) return null;
+  return {
+    question: t.question.slice(0, 4000), at: text(t.at, 40),
+    text: text(t.text, 12000), sent: text(t.sent, 12000), error: text(t.error, 600),
+    model: text(t.model, 80), requests: num(t.requests, 99), ms: num(t.ms, 3_600_000),
+    problems: strings(t.problems, 200, 20), steps: (Array.isArray(t.steps) ? t.steps : []).map(cleanStep).filter(Boolean).slice(0, 20),
+  };
+}
+function cleanChat(c) {
+  if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(c.id)) return null;
+  const turns = (Array.isArray(c.turns) ? c.turns : []).map(cleanTurn).filter(Boolean).slice(-TURNS_KEPT);
+  if (!turns.length) return null;
+  return { id: c.id, title: text(c.title, 120) || turns[0].question.slice(0, 60), at: text(c.at, 40), turns };
+}
+function cleanChats(stored) {
+  const list = stored && typeof stored === 'object' && stored.version === 1 && Array.isArray(stored.list) ? stored.list : [];
+  return list.map(cleanChat).filter(Boolean).slice(0, CHATS_KEPT);
+}
+
+// prefix: this site's keys (PREFIX); tests pass their own to check that two sites stay apart.
+export function createStateStore(storage, prefix = PREFIX) {
+  const businessKey = id => `${prefix}.business.${id}`;
+  const chatKey = id => `${prefix}.chat.${id}`;
+  const aiKey = id => `${prefix}.ai.${id}`;
+  const prefsKey = `${prefix}.prefs`;
   const read = key => { try { return JSON.parse(storage.getItem(key) || 'null'); } catch { return null; } };
   const write = (key, value) => { try { storage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } };
 
@@ -164,36 +234,62 @@ export function createStateStore(storage) {
     saveNote(id, note) { const c = cleanNote(note.entry_id, note); if (!c) return false; return update(id, s => { s.notes[c.entry_id] = c; }); },
     deleteNote(id, entryId) { return update(id, s => { delete s.notes[entryId]; }); },
     // "My Excel". saveWorkbook returns 'saved', 'too_large' (kept for this visit only) or 'failed'.
-    workbook() { return cleanWorkbook(read(`${PREFIX}.workbook`)); },
+    workbook() { return cleanWorkbook(read(`${prefix}.workbook`)); },
     saveWorkbook({ fileName, loadedAt, sheets, absent = [], matched = false }) {
       const json = JSON.stringify({ version: 1, fileName, loadedAt, sheets, absent, matched });
-      if (json.length > WORKBOOK_STORE_LIMIT) { try { storage.removeItem(`${PREFIX}.workbook`); } catch { /* ignore */ } return 'too_large'; }
-      try { storage.setItem(`${PREFIX}.workbook`, json); return 'saved'; } catch { return 'failed'; }
+      if (json.length > WORKBOOK_STORE_LIMIT) { try { storage.removeItem(`${prefix}.workbook`); } catch { /* ignore */ } return 'too_large'; }
+      try { storage.setItem(`${prefix}.workbook`, json); return 'saved'; } catch { return 'failed'; }
     },
     // How the viewer matched a workbook with this layout signature (null when none is kept).
-    matching(signature) { return cleanMatchings(read(`${PREFIX}.matching`)).find(m => m.signature === signature)?.matching || null; },
+    matching(signature) { return cleanMatchings(read(`${prefix}.matching`)).find(m => m.signature === signature)?.matching || null; },
     // Every kept matching, most recent first (for a layout that changed a little: matching.js closestMatching).
-    matchings() { return cleanMatchings(read(`${PREFIX}.matching`)).map(m => m.matching); },
+    matchings() { return cleanMatchings(read(`${prefix}.matching`)).map(m => m.matching); },
     setMatching(signature, matching) {
-      const others = cleanMatchings(read(`${PREFIX}.matching`)).filter(m => m.signature !== signature);
-      return write(`${PREFIX}.matching`, { version: 1, list: [{ signature, matching }, ...others].slice(0, MATCHINGS_KEPT) });
+      const others = cleanMatchings(read(`${prefix}.matching`)).filter(m => m.signature !== signature);
+      return write(`${prefix}.matching`, { version: 1, list: [{ signature, matching }, ...others].slice(0, MATCHINGS_KEPT) });
     },
     // Forgetting the file also clears its task decisions, notes, AI analysis and matching.
-    forgetWorkbook(id) { try { storage.removeItem(`${PREFIX}.workbook`); storage.removeItem(businessKey(id)); storage.removeItem(aiKey(id)); storage.removeItem(`${PREFIX}.matching`); return true; } catch { return false; } },
+    forgetWorkbook(id) {
+      try {
+        for (const k of [`${prefix}.workbook`, businessKey(id), aiKey(id), chatKey(id), `${prefix}.matching`]) storage.removeItem(k);
+        if (prefix !== BASE_PREFIX) { // an earlier version's shared copy (see LEGACY_RECORDS)
+          const old = [];
+          for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && LEGACY_RECORDS(k)) old.push(k); }
+          for (const k of old) storage.removeItem(k);
+        }
+        return true;
+      } catch { return false; }
+    },
+    // "Ask AI" conversations, newest first ([] when none).
+    chats(id) { return cleanChats(read(chatKey(id))); },
+    // Adds or replaces one conversation (it moves to the top). Returns false if it could not be
+    // saved; the oldest conversations are dropped until it fits.
+    saveChat(id, chat) {
+      const c = cleanChat(chat);
+      if (!c) return false;
+      let list = [c, ...cleanChats(read(chatKey(id))).filter(x => x.id !== c.id)].slice(0, CHATS_KEPT);
+      while (list.length) {
+        if (write(chatKey(id), { version: 1, list })) return true;
+        if (list.length === 1) return false;
+        list = list.slice(0, -1);
+      }
+      return false;
+    },
+    deleteChat(id, chatId) { return write(chatKey(id), { version: 1, list: cleanChats(read(chatKey(id))).filter(x => x.id !== chatId) }); },
     // The latest Gemini analysis in its fixed shape (null when none is kept).
     aiPlan(id) { return cleanAiPlan(read(aiKey(id))); },
     saveAiPlan(id, plan) { const c = cleanAiPlan({ ...plan, version: 1 }); return c ? write(aiKey(id), c) : false; },
     forgetAiPlan(id) { try { storage.removeItem(aiKey(id)); return true; } catch { return false; } },
     // The viewer's own Gemini API key ('' when none).
-    geminiKey() { const g = read(`${PREFIX}.gemini`); return g && typeof g === 'object' && g.version === 1 && typeof g.key === 'string' ? g.key.trim().slice(0, 200) : ''; },
-    setGeminiKey(key) { return write(`${PREFIX}.gemini`, { version: 1, key: String(key).trim() }); },
-    forgetGeminiKey() { try { storage.removeItem(`${PREFIX}.gemini`); return true; } catch { return false; } },
+    geminiKey() { const g = read(`${prefix}.gemini`); return g && typeof g === 'object' && g.version === 1 && typeof g.key === 'string' ? g.key.trim().slice(0, 200) : ''; },
+    setGeminiKey(key) { return write(`${prefix}.gemini`, { version: 1, key: String(key).trim() }); },
+    forgetGeminiKey() { try { storage.removeItem(`${prefix}.gemini`); return true; } catch { return false; } },
     // Reset = back to the baseline: Day 1, no decisions, no notes, no AI analysis. The language choice is kept.
     resetBusiness(id) { try { storage.removeItem(businessKey(id)); storage.removeItem(aiKey(id)); return true; } catch { return false; } },
     resetAll() {
       try {
         const keys = [];
-        for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && (k.startsWith(`${PREFIX}.business.`) || k.startsWith(`${PREFIX}.ai.`))) keys.push(k); }
+        for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k && (k.startsWith(`${prefix}.business.`) || k.startsWith(`${prefix}.ai.`))) keys.push(k); }
         for (const k of keys) storage.removeItem(k);
         return true;
       } catch { return false; }

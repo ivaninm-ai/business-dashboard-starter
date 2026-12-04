@@ -1,16 +1,15 @@
 import { h, t, add, modal, toast } from '../dom.js';
-import { pageHead, scopeBar, tile } from '../components.js';
+import { pageHead, scopeBar } from '../components.js';
 import { icon } from '../icons.js';
 import { view, reportingDate, calendarItems, notes, records, money } from '../view-state.js';
 import { saleDrawer, customerDrawer } from '../drawers.js';
 import { navigate, rerender } from '../router.js';
 import { savedMessage } from './tasks.js';
-import { calendarMonthSummary } from '../../core/calendar.js';
 import { addDays, monthStart, daysInMonth, isIsoDate, formatDate } from '../../core/dates.js';
 import { tr, tl, intlLocale } from '../../i18n/i18n.js';
 
-// Calendar: a month grid, a week of columns or a list, plus a panel for the chosen day.
-// Dates only — the records hold no times, so there is no hourly grid.
+// Calendar: a month grid and a panel for the chosen day. Kept simple on purpose (a starter to
+// build on): no summary cards, no week or list views. Dates only — the records hold no times.
 const TYPE_LABEL = { payment: () => tr('Payment due'), followup: () => tr('Follow-up'), completion: () => tr('Promised completion'), task: () => tr('Accepted task'), entry: () => tr('Your note') };
 const TYPE_SOURCE = { payment: () => tr('From the sales records'), followup: () => tr('From the customer records'), completion: () => tr('From the sales records'), task: () => tr('Your accepted task'), entry: () => tr('Your note') };
 const MAX_IN_CELL = 3;
@@ -21,7 +20,6 @@ const dayLabel = d => new Date(d + 'T00:00:00Z').toLocaleDateString(intlLocale()
 export function renderCalendar() {
   const rd = reportingDate();
   view.calMonth ||= monthStart(rd);
-  view.calView ||= 'month';
   const month = view.calMonth;
   if (!view.calDay || view.calDay.slice(0, 7) !== month.slice(0, 7)) view.calDay = rd.slice(0, 7) === month.slice(0, 7) ? rd : month;
   const items = calendarItems({ withAi: true }).map(item => ({ ...item, onclick: () => openItem(item) }));
@@ -29,25 +27,13 @@ export function renderCalendar() {
   for (const it of items) { if (!byDate.has(it.date)) byDate.set(it.date, []); byDate.get(it.date).push(it); }
   const go = m => { view.calMonth = m; view.calDay = ''; rerender(); };
   const pick = d => { view.calDay = d; rerender(); };
-  const setView = v => { view.calView = v; rerender(); };
 
   const root = h('div', { class: 'cal-page' }, pageHead(tl('Calendar'), h('button', { class: 'btn primary small', onclick: () => editNote(null) }, tl('+ Add note'))), scopeBar({ period: false }));
-
-  // Summary cards: counts and sums of the items in the month shown.
-  const sum = calendarMonthSummary(items, month.slice(0, 7), rd);
-  add(root, h('div', { class: 'tiles cal-kpis' },
-    tile({ label: tr('Items this month'), value: String(sum.total), foot: tr('From the records, your accepted tasks and your notes') }),
-    tile({ label: tr('Past deadlines'), value: String(sum.overdue), foot: tr('Recorded deadlines before the reporting date'), cls: sum.overdue ? 'warn-tile' : '' }),
-    tile({ label: tr('On the reporting date'), value: String(sum.onReportingDate), foot: formatDate(rd) }),
-    tile({ label: tr('Payments due this month'), value: money(sum.payments.amount), foot: tr('{0} sale(s) · {1} past the deadline', sum.payments.count, sum.payments.overdue) })));
 
   const head = h('div', { class: 'cal-toolbar' },
     h('button', { class: 'icon-round', 'aria-label': tr('Previous month'), onclick: () => go(monthStart(addDays(month, -1))) }, icon('left')),
     t('h2', new Date(month + 'T00:00:00Z').toLocaleDateString(intlLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' })),
-    h('button', { class: 'icon-round', 'aria-label': tr('Next month'), onclick: () => go(addDays(month, daysInMonth(month))) }, icon('right')),
-    h('button', { class: 'btn ghost small', onclick: () => go(monthStart(rd)) }, tl('Reporting month')),
-    h('div', { class: 'cal-views', role: 'group', 'aria-label': tr('Calendar views') },
-      ...[['month', tl('Month')], ['week', tl('Week')], ['list', tl('List')]].map(([v, l]) => h('button', { type: 'button', class: view.calView === v ? 'active' : '', 'aria-pressed': String(view.calView === v), onclick: () => setView(v) }, l))));
+    h('button', { class: 'icon-round', 'aria-label': tr('Next month'), onclick: () => go(addDays(month, daysInMonth(month))) }, icon('right')));
 
   const hasAi = items.some(i => i.ai_why !== undefined);
   const legend = h('div', { class: 'legend' },
@@ -56,11 +42,9 @@ export function renderCalendar() {
     hasAi ? h('span', { class: 'ai-key' }, aiTag(), tr('picked by the AI analysis')) : null,
     items.some(i => i.suggested) ? h('span', { class: 'suggested-key' }, tr('Dashed = AI suggestion, not accepted yet')) : null);
 
-  const body = view.calView === 'week' ? weekView(byDate, rd, pick) : view.calView === 'list' ? listView(items, month, rd, pick) : monthView(byDate, month, rd, pick);
   add(root, h('div', { class: 'cal-layout' },
-    h('div', { class: 'card cal-card' }, head, legend, body),
-    agenda(items, byDate, month, rd, sum, setView)));
-  add(root, t('p', tr('Dates are calendar days; the records contain no appointment times, so none are shown. Accepted tasks appear here; the top picks of the AI analysis are shown dashed until you accept them. Nothing is sent to an external calendar.'), 'hint'));
+    h('div', { class: 'card cal-card' }, head, legend, monthView(byDate, month, rd, pick)),
+    agenda(byDate, rd)));
   return root;
 }
 
@@ -96,32 +80,6 @@ function monthView(byDate, month, rd, pick) {
   return grid;
 }
 
-function weekView(byDate, rd, pick) {
-  const day = view.calDay;
-  const start = addDays(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7));
-  const wrap = h('div', { class: 'cal-week' });
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(start, i);
-    const list = byDate.get(d) || [];
-    add(wrap, h('div', { class: `cal-wday${d === rd ? ' today' : ''}${d === day ? ' selected' : ''}`, onclick: () => pick(d) },
-      h('div', { class: 'wd-head' }, t('span', dayLabel(d)), d === rd ? t('span', tr('Reporting date'), 'rd-tag') : null),
-      list.length ? h('div', { class: 'stack' }, ...list.map(it => chip(it, { full: true }))) : t('div', '—', 'muted small')));
-  }
-  return wrap;
-}
-
-function listView(items, month, rd, pick) {
-  const inMonth = items.filter(i => i.date.slice(0, 7) === month.slice(0, 7));
-  if (!inMonth.length) return t('p', tr('No items in this month.'), 'empty');
-  const wrap = h('div', { class: 'cal-list' });
-  let last = '';
-  for (const it of inMonth) {
-    if (it.date !== last) { last = it.date; add(wrap, h('button', { type: 'button', class: `list-date${it.date === rd ? ' today' : ''}`, onclick: () => pick(it.date) }, dayLabel(it.date), it.date === rd ? t('span', tr('Reporting date'), 'rd-tag') : null)); }
-    add(wrap, agendaItem(it));
-  }
-  return wrap;
-}
-
 function agendaItem(it, meta) {
   const od = isOverdue(it);
   const source = it.suggested ? tr('AI suggestion · accept it in Tasks') : TYPE_SOURCE[it.type]();
@@ -132,19 +90,13 @@ function agendaItem(it, meta) {
     icon('right', 'chev'));
 }
 
-function agenda(items, byDate, month, rd, sum, setView) {
+function agenda(byDate, rd) {
   const day = view.calDay;
   const list = byDate.get(day) || [];
   const box = h('aside', { class: 'card cal-agenda', 'aria-label': dayLabel(day) },
     h('div', { class: 'ag-head' }, t('h3', dayLabel(day)), day === rd ? t('span', tr('Reporting date'), 'rd-pill') : null),
     t('div', list.length ? tr('{0} item(s) · click one to open its record', list.length) : tr('Nothing on this day.'), 'small muted ag-sub'));
   for (const it of list) add(box, agendaItem(it));
-  const next = items.filter(i => i.date > day && i.date.slice(0, 7) === month.slice(0, 7)).slice(0, 3);
-  if (next.length) add(box, t('div', tr('Coming next'), 'ag-section'), ...next.map(it => agendaItem(it, `${dayLabel(it.date)} · ${it.suggested ? tr('AI suggestion') : TYPE_LABEL[it.type]()}`)));
-  if (sum.overdue) add(box, t('div', tr('Past deadlines this month'), 'ag-section'),
-    h('button', { type: 'button', class: 'ag-over', onclick: () => setView('list') },
-      h('span', {}, h('b', {}, String(sum.overdue)), ' · ', tr('{0} payment(s) · {1} follow-up(s) · {2} promised', sum.overdueByType.payment, sum.overdueByType.followup, sum.overdueByType.completion)),
-      h('span', { class: 'ag-link' }, tl('Show the list'), ' ›')));
   return box;
 }
 

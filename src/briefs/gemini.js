@@ -71,6 +71,41 @@ export async function askGemini({ prompt, key, schema = null, fetchImpl = (...a)
 
 async function askModel({ model, prompt, key, schema, fetchImpl, timeoutMs }) {
   const { url, init } = geminiRequest(model, key, prompt, schema);
+  const reply = await postGemini({ url, init, fetchImpl, timeoutMs });
+  if (!reply.ok) return reply;
+  const text = answerText(reply.json, { raw: !!schema });
+  if (text) return { ok: true, text, model: reply.json?.modelVersion || model };
+  return { ok: false, kind: 'blocked', detail: reply.json?.promptFeedback?.blockReason || reply.json?.candidates?.[0]?.finishReason || 'empty answer' };
+}
+
+// One request with any body: "Ask AI" (briefs/chat.js) sends its conversation and tools this way.
+export function geminiBodyRequest(model, key, body) {
+  return {
+    url: `${GEMINI_HOST}/v1beta/models/${model}:generateContent`,
+    init: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) },
+  };
+}
+
+// Google's own words when a quota runs out: which limit (per minute or per day, for which
+// model), its size, and when to try again. Shown to the viewer as Google gave it.
+export function quotaInfo(json) {
+  const details = Array.isArray(json?.error?.details) ? json.error.details : [];
+  const v = details.filter(d => /QuotaFailure/.test(d?.['@type'] || '')).flatMap(d => (Array.isArray(d.violations) ? d.violations : []))[0];
+  const retry = details.find(d => /RetryInfo/.test(d?.['@type'] || ''))?.retryDelay;
+  if (!v && !retry) return null;
+  const id = String(v?.quotaId || '').slice(0, 120);
+  return {
+    id,
+    metric: String(v?.quotaMetric || '').slice(0, 160),
+    value: String(v?.quotaValue ?? '').slice(0, 20),
+    model: String(v?.quotaDimensions?.model || '').slice(0, 80),
+    retry: String(retry || '').slice(0, 20),
+    perDay: /PerDay/i.test(id),
+  };
+}
+
+// Sends one request. Returns { ok: true, json } or { ok: false, kind, status?, detail, quota? }.
+export async function postGemini({ url, init, fetchImpl = (...a) => globalThis.fetch(...a), timeoutMs = TIMEOUT_MS }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res, json;
@@ -82,10 +117,7 @@ async function askModel({ model, prompt, key, schema, fetchImpl, timeoutMs }) {
   } finally {
     clearTimeout(timer);
   }
-  if (res.ok) {
-    const text = answerText(json, { raw: !!schema });
-    if (text) return { ok: true, text, model: json?.modelVersion || model };
-    return { ok: false, kind: 'blocked', detail: json?.promptFeedback?.blockReason || json?.candidates?.[0]?.finishReason || 'empty answer' };
-  }
-  return { ok: false, kind: problemKind(res.status, json), status: res.status, detail: json?.error?.message || '' };
+  if (res.ok) return { ok: true, json };
+  const kind = problemKind(res.status, json);
+  return { ok: false, kind, status: res.status, detail: json?.error?.message || '', ...(kind === 'quota' ? { quota: quotaInfo(json) } : {}) };
 }

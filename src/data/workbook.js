@@ -150,6 +150,9 @@ export function workbookScenario({ fileName, loadedAt, sheets, missing = [], abs
     issues,
     ok: !hasErrors(issues),
     source: { fileName, loadedAt, counts: Object.fromEntries(SHEETS.map(s => [s, Math.max(0, (sheets[s] || []).length - 1)])), absent: [...absent], matched },
+    // New kinds of records a student adds (appointments, expenses…): Ask AI reads them with no
+    // further change. Shape: briefs/chat-tools.js (top of the file). Empty in the starter.
+    extraTables: {},
   });
 }
 

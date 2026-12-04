@@ -151,7 +151,7 @@ src/briefs/           brief-input.js 事实清单；ai-prompt.js 给 Gemini 的�
 
 「AI 分析」页的 **用 Gemini 分析** 用学生**自己的**免费 Gemini API 钥匙（Google AI Studio → Get API key）写实时分析：
 
-1. 钥匙由学生贴在页面上，只存在那个浏览器（`bd-starter.v1.gemini`），放在请求标头 `x-goog-api-key`，只送到 Google。它**绝不**出现在代码、仓库、仓库变量或打包文件里；`scripts/site-config.js` 会拒绝像钥匙的变量值。
+1. 钥匙由学生贴在页面上，只存在那个浏览器（`<PREFIX>.gemini`；`PREFIX` 是 `bd-starter.v1` 加上网站的文件夹，见 `src/storage/local-state.js`），放在请求标头 `x-goog-api-key`，只送到 Google。它**绝不**出现在代码、仓库、仓库变量或打包文件里；`scripts/site-config.js` 会拒绝像钥匙的变量值。
 2. 请求 = `src/briefs/ai-prompt.js` 的固定指示（不含任何数字）+ `buildBriefInput()` 的事实（包括这个浏览器里的待办决定和备注）。客户和员工名字默认换成代号。
 3. `src/briefs/gemini.js` 是唯一会联网的模块：`https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`，先用 `gemini-flash-latest`，忙或额度用完时改用 `gemini-flash-lite-latest`。CSP 的 `connect-src` 只允许这个网址（`src/index.html`、`scripts/build.js`），`test/boundaries.test.js` 检查只有这个模块会发请求。
 4. 回答标明「实时 AI」、模型和时间；显示前用 `answerProblems()`（`unsupportedTokens()`）核对，找不到的数字会列出来。没有假的「打字」效果。
@@ -162,9 +162,21 @@ Google 的文件建议正式产品不要在网页里用钥匙，而是经过自�
 
 The **Analyse with Gemini** button uses the viewer's own free Gemini API key, kept only in their browser and sent only to Google in a request header. `src/briefs/gemini.js` is the only module that makes requests, and the CSP allows only the Gemini API. Answers are labelled as live AI and number-checked. They come in a fixed shape, so the three tasks to do first are marked at the top of Tasks and the dates to watch are marked on the calendar (only keys and ids that are in the data; nothing is accepted for the viewer). For a product other people use, move the call to a server you control.
 
+### 6.1 问 AI · Ask AI
+
+「问 AI」页（`src/ui/pages/chat.js`）用同一把钥匙，像聊天一样问生意：
+
+1. `src/briefs/chat.js` 送出问题、这次对话之前的问答、表格的**说明**（字段、行数、日期范围，不含记录）和三个工具。Gemini 用 function calling 调用 `src/briefs/chat-tools.js` 的工具：`dashboard_summary`（仪表盘的数字、待办、日历）、`query_records`（筛选、分组、加总一张表）、`calculate`（精确的四则运算）。工具在浏览器里对着打开的 Excel 算，Gemini 拿不到整份资料，也不准心算。
+2. 先用 `gemini-flash-lite-latest`，忙、额度用完或太久没回应时改用 `gemini-flash-latest`（2026-12-02 用免费钥匙实测：Flash 每天只有 20 次、常常忙碌；Flash-Lite 60 题都没碰到上限）。额度用完时照实显示 Google 的回复（哪个模型、每天还是每分钟、上限几次），不计数、不自动等待、不限制提问。
+3. 名字默认换成代号再送出，画面上再换回真名。每个回答显示模型、请求次数、秒数、每一步工具的参数和结果，并用 `chatProblems()` 核对数字（工具算出来的数字也算数据）。
+4. 对话存在 `<PREFIX>.chat.<businessId>`，最近 30 个；「忘记这个文件」会清掉。
+5. **新的资料种类**（预约、开销、广告……）：放进 `scenario.extraTables`（格式写在 `chat-tools.js` 开头：rows、日期字段、金额字段（分）、名字字段），「问 AI」就能查，不用改 `chat-tools.js`。测试在 `test/chat.test.js`。
+
+**Ask AI** (`src/ui/pages/chat.js`, `src/briefs/chat.js`, `src/briefs/chat-tools.js`) chats about the open workbook with the same key. Gemini gets a description of the tables, never the records, and must call the tools to work out any figure. Flash-Lite first, Flash as the stand-in. New kinds of records go in `scenario.extraTables` and are queryable with no change to the tools.
+
 ## 7. 以后接入真正的存储 · Adding real storage later
 
-所有保存都经过 `src/storage/local-state.js` 的 `createStateStore()`：`prefs / setPrefs / business / day / setDay / decisions / saveDecision / notes / saveNote / deleteNote / resetBusiness / resetAll`。要改成云端（例如 Supabase、Firebase 或自己的 API）：
+所有保存都经过 `src/storage/local-state.js` 的 `createStateStore()`（key 都以 `PREFIX` 开头：`bd-starter.v1` 加上网站的文件夹，因为 GitHub Pages 把同一个账号的网站都放在同一个网址，两个仪表盘不能共用 Excel）：`prefs / setPrefs / business / day / setDay / decisions / saveDecision / notes / saveNote / deleteNote / resetBusiness / resetAll`。要改成云端（例如 Supabase、Firebase 或自己的 API）：
 
 - 用同样的函数名实现一个新的 store；网络请求是异步的，页面里调用的地方要改成 `await`，并处理失败。
 - 需要登录、权限（谁能看、谁能改）、备份、两个人同时修改的冲突处理。
@@ -198,6 +210,8 @@ Optional. A wrong value stops the publish at `npm run check` with a message sayi
 用「AI 分析」页的 **用 Gemini 分析**：见上面第 6 节。学生版指南第 6 步教学生拿钥匙、贴钥匙、按按钮。
 
 Use **Analyse with Gemini** on the AI analysis page (section 6). Step 6 of the student guide shows how to get and paste a key.
+
+用同一把钥匙，在「问 AI」页像聊天一样问（第 6.1 节）。Or chat about the numbers on the **Ask AI** page (section 6.1).
 
 ### 9.2 请 AI 改代码 · Have an AI coding agent change the app
 
